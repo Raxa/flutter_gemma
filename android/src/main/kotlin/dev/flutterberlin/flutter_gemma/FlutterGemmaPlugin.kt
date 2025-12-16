@@ -420,4 +420,28 @@ private class PlatformServiceImpl(
       callback(Result.failure(e))
     }
   }
+
+  /**
+   * Check if NPU (Qualcomm QNN) acceleration is available on this device.
+   */
+  override fun isNpuAvailable(callback: (Result<Boolean>) -> Unit) {
+    try {
+      val available = InferenceModel.isNpuAvailable()
+      callback(Result.success(available))
+    } catch (e: Exception) {
+      callback(Result.failure(e))
+    }
+  }
+
+  /**
+   * Get the best available backend for this device (NPU > GPU > CPU).
+   */
+  override fun getBestAvailableBackend(callback: (Result<String>) -> Unit) {
+    try {
+      val backend = InferenceModel.getBestAvailableBackend()
+      callback(Result.success(backend.name.lowercase()))
+    } catch (e: Exception) {
+      callback(Result.failure(e))
+    }
+  }
 }

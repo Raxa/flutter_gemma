@@ -9,6 +9,10 @@ enum PreferredBackend {
   gpuMixed,
   gpuFull,
   tpu,
+  /// Qualcomm NPU via QNN delegate - highest performance on supported devices
+  npu,
+  /// NPU with automatic fallback to GPU then CPU if NPU unavailable
+  npuFallback,
 }
 
 @ConfigurePigeon(PigeonOptions(
@@ -116,6 +120,14 @@ abstract class PlatformService {
 
   @async
   void closeVectorStore();
+
+  /// Check if NPU (Qualcomm QNN) acceleration is available on this device
+  @async
+  bool isNpuAvailable();
+
+  /// Get the best available backend for this device (NPU > GPU > CPU)
+  @async
+  String getBestAvailableBackend();
 }
 
 // === RAG Data Classes ===

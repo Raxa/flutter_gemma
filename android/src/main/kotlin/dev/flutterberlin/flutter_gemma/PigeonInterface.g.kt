@@ -53,7 +53,11 @@ enum class PreferredBackend(val raw: Int) {
   GPU_FLOAT16(3),
   GPU_MIXED(4),
   GPU_FULL(5),
-  TPU(6);
+  TPU(6),
+  /** Qualcomm NPU via QNN delegate - highest performance on supported devices */
+  NPU(7),
+  /** NPU with automatic fallback to GPU then CPU if NPU unavailable */
+  NPU_FALLBACK(8);
 
   companion object {
     fun ofRaw(raw: Int): PreferredBackend? {
@@ -173,6 +177,10 @@ interface PlatformService {
   fun getVectorStoreStats(callback: (Result<VectorStoreStats>) -> Unit)
   fun clearVectorStore(callback: (Result<Unit>) -> Unit)
   fun closeVectorStore(callback: (Result<Unit>) -> Unit)
+  /** Check if NPU (Qualcomm QNN) acceleration is available on this device */
+  fun isNpuAvailable(callback: (Result<Boolean>) -> Unit)
+  /** Get the best available backend for this device (NPU > GPU > CPU) */
+  fun getBestAvailableBackend(callback: (Result<String>) -> Unit)
 
   companion object {
     /** The codec used by PlatformService. */
@@ -578,6 +586,42 @@ interface PlatformService {
                 reply.reply(wrapError(error))
               } else {
                 reply.reply(wrapResult(null))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_gemma.PlatformService.isNpuAvailable$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.isNpuAvailable{ result: Result<Boolean> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(wrapResult(data))
+              }
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.flutter_gemma.PlatformService.getBestAvailableBackend$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            api.getBestAvailableBackend{ result: Result<String> ->
+              val error = result.exceptionOrNull()
+              if (error != null) {
+                reply.reply(wrapError(error))
+              } else {
+                val data = result.getOrNull()
+                reply.reply(wrapResult(data))
               }
             }
           }

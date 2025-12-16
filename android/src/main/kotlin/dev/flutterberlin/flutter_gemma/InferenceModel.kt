@@ -2,6 +2,8 @@ package dev.flutterberlin.flutter_gemma
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.Build
+import android.util.Log
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.genai.llminference.GraphOptions
 import com.google.mediapipe.tasks.genai.llminference.LlmInference
@@ -13,9 +15,22 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.asSharedFlow
 
+private const val TAG = "InferenceModel"
+
+// Supported Qualcomm SoCs for NPU acceleration
+private val SUPPORTED_NPU_SOCS = setOf(
+    "kona",     // SM8250 (Snapdragon 865)
+    "lahaina",  // SM8350 (Snapdragon 888)
+    "taro",     // SM8450 (Snapdragon 8 Gen 1)
+    "kalama",   // SM8550 (Snapdragon 8 Gen 2)
+    "pineapple",// SM8650 (Snapdragon 8 Gen 3)
+    "sun"       // SM8750 (Snapdragon 8 Elite)
+)
+
 // Enum generated via Pigeon
 enum class PreferredBackendEnum(val value: Int) {
-    UNKNOWN(0), CPU(1), GPU(2), GPU_FLOAT16(3), GPU_MIXED(4), GPU_FULL(5), TPU(6)
+    UNKNOWN(0), CPU(1), GPU(2), GPU_FLOAT16(3), GPU_MIXED(4), GPU_FULL(5), TPU(6),
+    NPU(7), NPU_FALLBACK(8)
 }
 
 // Configuration data classes
@@ -70,10 +85,10 @@ class InferenceModel(
                 .setMaxTokens(config.maxTokens)
                 .apply {
                     config.supportedLoraRanks?.let { setSupportedLoraRanks(it) }
-                    config.preferredBackend?.let {
-                        val backendEnum = LlmInference.Backend.values().getOrNull(it.ordinal)
-                            ?: throw IllegalArgumentException("Invalid preferredBackend value: ${it.ordinal}")
-                        setPreferredBackend(backendEnum)
+                    config.preferredBackend?.let { backend ->
+                        val mediaPipeBackend = mapToMediaPipeBackend(backend)
+                        setPreferredBackend(mediaPipeBackend)
+                        Log.d(TAG, "Using backend: $mediaPipeBackend (requested: $backend)")
                     }
                     config.maxNumImages?.let { setMaxNumImages(it) }
                 }
@@ -81,6 +96,70 @@ class InferenceModel(
             llmInference = LlmInference.createFromOptions(context, options)
         } catch (e: Exception) {
             throw RuntimeException("Failed to initialize LlmInference: ${e.message}", e)
+        }
+    }
+
+    companion object {
+        /**
+         * Check if NPU (Qualcomm QNN) acceleration is available on this device.
+         * Currently checks for supported SoC hardware.
+         *
+         * TODO: When MediaPipe adds NPU support, also check for QNN runtime:
+         * try { System.loadLibrary("QnnHtp"); return true } catch (e: UnsatisfiedLinkError) { return false }
+         */
+        fun isNpuAvailable(): Boolean {
+            val hardware = Build.HARDWARE.lowercase()
+            val supported = SUPPORTED_NPU_SOCS.any { hardware.contains(it) }
+            Log.d(TAG, "NPU availability check: hardware=$hardware, supported=$supported")
+            return supported
+        }
+
+        /**
+         * Get the best available backend for this device.
+         * Priority: NPU > GPU > CPU
+         *
+         * Note: NPU is currently mapped to GPU until MediaPipe adds NPU support.
+         */
+        fun getBestAvailableBackend(): PreferredBackendEnum {
+            return when {
+                isNpuAvailable() -> {
+                    Log.d(TAG, "Best backend: NPU_FALLBACK (NPU-capable device)")
+                    PreferredBackendEnum.NPU_FALLBACK
+                }
+                else -> {
+                    Log.d(TAG, "Best backend: GPU (non-NPU device)")
+                    PreferredBackendEnum.GPU
+                }
+            }
+        }
+
+        /**
+         * Maps our PreferredBackendEnum to MediaPipe's LlmInference.Backend.
+         *
+         * Note: NPU and NPU_FALLBACK are currently mapped to GPU because MediaPipe
+         * doesn't support NPU directly yet. When MediaPipe adds NPU support or we
+         * integrate QNN delegate, this mapping will be updated.
+         */
+        private fun mapToMediaPipeBackend(backend: PreferredBackendEnum): LlmInference.Backend {
+            return when (backend) {
+                PreferredBackendEnum.UNKNOWN -> LlmInference.Backend.CPU
+                PreferredBackendEnum.CPU -> LlmInference.Backend.CPU
+                PreferredBackendEnum.GPU -> LlmInference.Backend.GPU
+                PreferredBackendEnum.GPU_FLOAT16 -> LlmInference.Backend.GPU
+                PreferredBackendEnum.GPU_MIXED -> LlmInference.Backend.GPU
+                PreferredBackendEnum.GPU_FULL -> LlmInference.Backend.GPU
+                PreferredBackendEnum.TPU -> LlmInference.Backend.CPU // TPU not supported, fallback
+                PreferredBackendEnum.NPU -> {
+                    // NPU requested - use GPU as best available until MediaPipe NPU support
+                    Log.i(TAG, "NPU requested but not yet supported in MediaPipe, using GPU")
+                    LlmInference.Backend.GPU
+                }
+                PreferredBackendEnum.NPU_FALLBACK -> {
+                    // NPU with fallback - use GPU as best available
+                    Log.i(TAG, "NPU_FALLBACK requested, using GPU (NPU support coming in future MediaPipe)")
+                    LlmInference.Backend.GPU
+                }
+            }
         }
     }
 

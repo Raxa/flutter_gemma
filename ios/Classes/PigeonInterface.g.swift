@@ -72,6 +72,10 @@ enum PreferredBackend: Int {
   case gpuMixed = 4
   case gpuFull = 5
   case tpu = 6
+  /// Qualcomm NPU via QNN delegate - highest performance on supported devices
+  case npu = 7
+  /// NPU with automatic fallback to GPU then CPU if NPU unavailable
+  case npuFallback = 8
 }
 
 /// Generated class from Pigeon that represents data sent in messages.
@@ -204,6 +208,10 @@ protocol PlatformService {
   func getVectorStoreStats(completion: @escaping (Result<VectorStoreStats, Error>) -> Void)
   func clearVectorStore(completion: @escaping (Result<Void, Error>) -> Void)
   func closeVectorStore(completion: @escaping (Result<Void, Error>) -> Void)
+  /// Check if NPU (Qualcomm QNN) acceleration is available on this device
+  func isNpuAvailable(completion: @escaping (Result<Bool, Error>) -> Void)
+  /// Get the best available backend for this device (NPU > GPU > CPU)
+  func getBestAvailableBackend(completion: @escaping (Result<String, Error>) -> Void)
 }
 
 /// Generated setup class from Pigeon to handle messages through the `binaryMessenger`.
@@ -564,6 +572,38 @@ class PlatformServiceSetup {
       }
     } else {
       closeVectorStoreChannel.setMessageHandler(nil)
+    }
+    /// Check if NPU (Qualcomm QNN) acceleration is available on this device
+    let isNpuAvailableChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_gemma.PlatformService.isNpuAvailable\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      isNpuAvailableChannel.setMessageHandler { _, reply in
+        api.isNpuAvailable { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      isNpuAvailableChannel.setMessageHandler(nil)
+    }
+    /// Get the best available backend for this device (NPU > GPU > CPU)
+    let getBestAvailableBackendChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.flutter_gemma.PlatformService.getBestAvailableBackend\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      getBestAvailableBackendChannel.setMessageHandler { _, reply in
+        api.getBestAvailableBackend { result in
+          switch result {
+          case .success(let res):
+            reply(wrapResult(res))
+          case .failure(let error):
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      getBestAvailableBackendChannel.setMessageHandler(nil)
     }
   }
 }

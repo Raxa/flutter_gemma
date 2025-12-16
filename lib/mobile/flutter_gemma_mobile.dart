@@ -510,4 +510,29 @@ class FlutterGemmaMobile extends FlutterGemmaPlugin {
   Future<void> clearVectorStore() async {
     await ServiceRegistry.instance.vectorStoreRepository.clear();
   }
+
+  // === NPU Acceleration ===
+
+  @override
+  Future<bool> isNpuAvailable() async {
+    return await _platformService.isNpuAvailable();
+  }
+
+  @override
+  Future<PreferredBackend> getBestBackend() async {
+    final backendName = await _platformService.getBestAvailableBackend();
+    // Map the backend name string to enum value
+    switch (backendName.toLowerCase()) {
+      case 'npu':
+        return PreferredBackend.npu;
+      case 'npu_fallback':
+        return PreferredBackend.npuFallback;
+      case 'gpu':
+        return PreferredBackend.gpu;
+      case 'cpu':
+        return PreferredBackend.cpu;
+      default:
+        return PreferredBackend.cpu;
+    }
+  }
 }

@@ -98,6 +98,21 @@ abstract class FlutterGemmaPlugin extends PlatformInterface {
 
   /// Clear all documents from vector store.
   Future<void> clearVectorStore();
+
+  /// === NPU Acceleration ===
+
+  /// Check if NPU (Qualcomm QNN) acceleration is available on this device.
+  ///
+  /// Returns true if the device has a supported Qualcomm SoC with NPU capability.
+  /// Note: Even when NPU hardware is available, MediaPipe may not yet support it.
+  /// The fallback behavior (GPU) will be used automatically.
+  Future<bool> isNpuAvailable();
+
+  /// Get the best available backend for this device.
+  ///
+  /// Returns `npu_fallback` on NPU-capable devices, `gpu` otherwise.
+  /// Use this to optimize inference performance by selecting the best backend.
+  Future<PreferredBackend> getBestBackend();
 }
 
 /// Represents an LLM model instance.
